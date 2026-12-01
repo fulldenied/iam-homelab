@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Identity Lab 01: Active Directory in Azure</title>
+<link rel="alternate" hreflang="es" href="https://fulldenied.github.io/iam-homelab/es/">
+<meta name="description" content="Learn identity and access management by building it: a small company's identity system at home, with a step-by-step guide for each lab.">
+<meta property="og:title" content="Identity lab: Active Directory in Azure">
+<meta property="og:description" content="A domain controller in Azure, 28 accounts managed with PowerShell, and a computer at home that signs in to the domain.">
+<meta property="og:image" content="https://fulldenied.github.io/iam-homelab/img/cover.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #ffffff;
+    --ink: #1a1c23;
+    --muted: #5a5f6e;
+    --line: #e2e4ea;
+    --cobalt: #2340d8;
+    --cobalt-soft: #eef1fd;
+    --lanyard: #e2452b;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 18px;
+    line-height: 1.55;
+  }
+  img { display: block; max-width: 100%; height: auto; }
+  a { color: var(--cobalt); text-underline-offset: 3px; }
+  a:focus-visible, .button:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; border-radius: 4px; }
+  code { white-space: nowrap; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.86em; background: var(--cobalt-soft); padding: 0.1em 0.35em; border-radius: 4px; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  /* top bar */
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 22px 0 18px; }
+  .top .who { font-weight: 800; font-stretch: 112%; font-size: 17px; letter-spacing: -0.01em; }
+  .top nav { display: flex; gap: 22px; font-size: 16px; }
+  .top nav a { color: var(--ink); text-decoration: none; }
+  .top nav a:hover { color: var(--cobalt); text-decoration: underline; }
+
+  /* the cover is the one bold element */
+  .cover { margin: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 0 var(--line), 0 24px 60px -32px rgba(26, 28, 35, 0.45); }
+
+  /* how long it takes: the first thing after the cover */
+  .effort { padding: 44px 0 40px; border-bottom: 1px solid var(--line); }
+  .effort .big { margin: 0 0 16px; font-size: clamp(56px, 8.5vw, 108px); line-height: 0.9; font-weight: 850; font-stretch: 112%; letter-spacing: -0.035em; }
+  .effort .what { margin: 0 0 14px; max-width: 34em; font-size: 22px; line-height: 1.3; font-weight: 600; }
+  .facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 28px; color: #2c2f38; font-size: 16px; }
+  .facts b { color: var(--muted); font-weight: 500; margin-right: 4px; }
+
+  /* intro + account properties */
+  .intro { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 56px; align-items: start; padding: 48px 0 24px; }
+  h1 { font-size: clamp(34px, 4.4vw, 52px); line-height: 1.04; font-weight: 850; font-stretch: 108%; letter-spacing: -0.025em; margin: 0 0 20px; }
+  .intro p { margin: 0 0 16px; max-width: 34em; color: #2c2f38; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+  .button { display: inline-block; padding: 13px 20px; border-radius: 10px; font-weight: 700; font-size: 16px; text-decoration: none; border: 2px solid var(--ink); color: var(--ink); }
+  .button.primary { background: var(--cobalt); border-color: var(--cobalt); color: #fff; }
+  .button:hover { filter: brightness(1.08); }
+
+  .props { border: 1.5px solid var(--ink); border-radius: 12px; overflow: hidden; background: #fff; }
+  .props .bar { background: var(--ink); color: #fff; padding: 10px 16px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px; }
+  .props dl { margin: 0; padding: 6px 16px 10px; display: grid; grid-template-columns: max-content 1fr; column-gap: 18px; }
+  .props dt, .props dd { padding: 10px 0; border-bottom: 1px solid var(--line); margin: 0; font-size: 16px; }
+  .props dt { color: var(--muted); }
+  .props dd { font-weight: 600; }
+  .props dt:last-of-type, .props dd:last-of-type { border-bottom: 0; }
+  .props .cap { margin: 0; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--cobalt-soft); color: var(--muted); font-size: 15px; }
+
+  section { padding: 64px 0 8px; }
+  h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.12; font-weight: 800; font-stretch: 108%; letter-spacing: -0.02em; margin: 0 0 14px; }
+  .lead { max-width: 40em; color: #2c2f38; margin: 0 0 28px; }
+
+  /* how it works */
+  .how { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .how figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .how ul { list-style: none; margin: 0; padding: 0; }
+  .how li { padding: 14px 0; border-top: 1px solid var(--line); }
+  .how li:first-child { border-top: 0; padding-top: 0; }
+  .how li b { display: block; }
+
+  /* what you build: alternating rows, numbered by the lab's own part numbers */
+  .built { display: grid; gap: 56px; margin-top: 12px; }
+  .row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .row:nth-child(even) .shot { order: 2; }
+  .row .shot a { display: block; }
+  .row .shot { margin: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #f6f8fa; }
+  .row .part { font-size: 15px; margin: 12px 0 0; }
+  .row .part a { color: var(--cobalt); }
+  .row h3 { font-size: 24px; line-height: 1.2; font-weight: 800; font-stretch: 106%; margin: 0 0 10px; letter-spacing: -0.01em; }
+  .row p { margin: 0; color: #2c2f38; }
+
+  /* lifecycle: the single use of the lanyard red */
+  .lifecycle { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 0; font-weight: 700; }
+  .lifecycle .arrow { color: var(--lanyard); font-weight: 800; }
+
+  /* how I work */
+  .habits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 8px; }
+  .habit { border-top: 3px solid var(--ink); padding-top: 16px; }
+  .habit h3 { font-size: 20px; line-height: 1.25; font-weight: 800; margin: 0 0 8px; }
+  .habit p { margin: 0; color: #2c2f38; font-size: 17px; }
+
+  .tools { max-width: 46em; color: #2c2f38; }
+
+
+  /* who it's for */
+  .who { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
+  .who li { padding: 16px 0; border-top: 1px solid var(--line); }
+  .who li b { display: block; font-size: 19px; line-height: 1.3; margin-bottom: 4px; }
+  .who li { color: #2c2f38; }
+
+  /* the labs */
+  .series { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
+  .series li { border-top: 3px solid var(--line); padding-top: 14px; }
+  .series li:first-child { border-top-color: var(--cobalt); }
+  .series h3 { font-size: 19px; line-height: 1.25; font-weight: 800; margin: 0 0 4px; }
+  .series h3 a { color: var(--ink); text-decoration: none; }
+  .series h3 a:hover { color: var(--cobalt); text-decoration: underline; }
+  .series .status { margin: 0 0 8px; font-size: 15px; color: var(--muted); }
+  .series p { margin: 0; font-size: 16px; color: #2c2f38; }
+  .notes-line { margin: 28px 0 0; color: #2c2f38; }
+
+  footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 28px 0 48px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 16px; }
+  footer a { color: var(--ink); }
+
+  @media (max-width: 860px) {
+    body { font-size: 17px; }
+    .wrap { padding: 0 18px; }
+    .top nav { gap: 16px; }
+    .intro, .how, .row { grid-template-columns: 1fr; gap: 28px; }
+    .effort { padding: 32px 0 30px; }
+    .effort .big { margin-bottom: 12px; }
+    .effort .what { font-size: 19px; }
+    .facts { flex-direction: column; gap: 6px; }
+    .row:nth-child(even) .shot { order: 0; }
+    .habits { grid-template-columns: 1fr; }
+    .who { grid-template-columns: 1fr; }
+    .series { grid-template-columns: 1fr 1fr; }
+    .intro { padding-top: 36px; }
+    section { padding-top: 52px; }
+  }
+  @media (max-width: 520px) {
+    .series { grid-template-columns: 1fr; }
+    .top { flex-direction: column; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <span class="who">IAM home lab</span>
+    <nav aria-label="Links">
+      <a href="https://github.com/fulldenied/iam-homelab/tree/main/lab1-active-directory#readme">Guide</a>
+      <a href="https://github.com/fulldenied/iam-homelab">GitHub</a>
+      <a href="es/" lang="es" hreflang="es">Español</a>
+    </nav>
+  </header>
+
+  <figure class="cover">
+    <img src="img/cover.jpg" width="1672" height="941" alt="Identity Lab 01, Active Directory in Azure: a Windows 11 VM at home signs in to homelab.internal over Tailscale. Joiner, mover and leaver across 28 lab accounts.">
+  </figure>
+
+  <section class="effort" aria-labelledby="effort">
+    <p class="big" id="effort">About 15 hours</p>
+    <div>
+      <p class="what">to build Lab 1 yourself, in ten sessions of about 1.5 hours.</p>
+      <ul class="facts">
+        <li><b>Azure cost me</b> $11.79</li>
+        <li><b>You need</b> a Mac with Apple silicon</li>
+        <li><b>Free tools</b> VMware Fusion Pro, Tailscale and an Azure free account</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="intro">
+    <div>
+      <h1>Learn identity and access management by building it.</h1>
+      <p>The goal: learn IAM the way IT teams do it, by building a small company's identity system at home and running it. Accounts, groups and policies, plus the everyday work of people joining, moving and leaving.</p>
+      <p>Each lab has a step-by-step guide you can follow on your own Mac, and the notes behind it: what I expected before each command, what broke and how I fixed it.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md">Start the Lab 1 guide</a>
+        <a class="button" href="https://github.com/fulldenied/iam-homelab/tree/main/lab1-active-directory/scripts">See the PowerShell scripts</a>
+      </div>
+    </div>
+
+    <aside class="props" aria-label="Maya Torres's account">
+      <div class="bar">Get-ADUser mtorres -Properties *</div>
+      <dl>
+        <dt>Name</dt><dd>Maya Torres</dd>
+        <dt>Title</dt><dd>Help Desk Technician</dd>
+        <dt>Department</dt><dd>IT</dd>
+        <dt>Manager</dt><dd>Kenji Watanabe</dd>
+        <dt>MemberOf</dt><dd>GRP-IT</dd>
+        <dt>Signs in as</dt><dd>HOMELAB\mtorres</dd>
+      </dl>
+      <p class="cap">One of the 28 accounts in Lab 1.</p>
+    </aside>
+  </div>
+
+  <section aria-labelledby="who">
+    <h2 id="who">Who it's for</h2>
+    <ul class="who">
+      <li><b>Studying for an identity certification</b>Lab 1 builds the on-premises Active Directory that Lab 2 syncs to Microsoft Entra ID: the hybrid setup the SC-300 covers.</li>
+      <li><b>Moving from help desk into IAM</b>Practice the work behind the tickets: onboarding and offboarding, a lockout traced to its source, access given through groups.</li>
+      <li><b>On a Mac, with no server at home</b>The Windows 11 computer runs on your Mac and the server runs in Azure, for about $12 if you turn it off between sessions.</li>
+      <li><b>Running IT for a small business</b>Try Group Policy, bulk account creation or an offboarding script on a test domain before you touch real accounts.</li>
+      <li><b>Hiring for an identity role</b>See what I built below, and read the <a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/NOTES.md">notes</a> to see how I work through a problem.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="how">
+    <h2 id="how">How it works</h2>
+    <div class="how">
+      <figure>
+        <img src="img/how-it-works.jpg" width="1672" height="941" loading="lazy" alt="Diagram: the Windows 11 VM on a MacBook signs in to dc01 in Azure over Tailscale; admin access to dc01 is by Remote Desktop; the domain homelab.internal has Sales (14), IT (12) and Leavers (2 disabled).">
+      </figure>
+      <ul>
+        <li><b>The employee's laptop</b>A Windows 11 VM on your Mac.</li>
+        <li><b>The server</b>dc01, a Windows Server 2025 domain controller in Azure, holds every account.</li>
+        <li><b>The connection</b>Tailscale connects home to Azure, with a route to the server's address only. Remote Desktop to the server only accepts your IP.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="built">
+    <h2 id="built">What I built in Lab 1</h2>
+    <p class="lead">Ten parts, from installing VMware on a Mac to an employee signing in from home. Here are five, each linked to its step in the guide.</p>
+
+    <div class="built">
+      <article class="row">
+        <figure class="shot"><a href="img/domain.png"><img src="img/domain.png" width="1800" height="946" loading="lazy" alt="The promotion wizard creating a new forest named homelab.internal."></a></figure>
+        <div>
+          <h3>A domain from nothing</h3>
+          <p>I created the server with the Azure CLI, with no ports open to the internet, and promoted it to the first domain controller of a new forest, <code>homelab.internal</code>.</p>
+          <p class="part"><a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md#4-rdp-and-promotion-to-domain-controller">Part 4 in the guide</a></p>
+        </div>
+      </article>
+      <article class="row">
+        <figure class="shot"><a href="img/accounts.png"><img src="img/accounts.png" width="1800" height="1183" loading="lazy" alt="PowerShell creating each user from the CSV, then counting 16 users in Sales and 10 in IT."></a></figure>
+        <div>
+          <h3>25 accounts in one run</h3>
+          <p>My PowerShell script reads a CSV, skips anyone who already exists and puts each person in their department's group. It runs with <code>-WhatIf</code> first, so nothing changes until it's checked.</p>
+          <p class="part"><a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md#6-25-users-from-a-csv">Part 6 in the guide</a></p>
+        </div>
+      </article>
+      <article class="row">
+        <figure class="shot"><a href="img/lockout.png"><img src="img/lockout.png" width="1800" height="1096" loading="lazy" alt="Security event 4740: a user account was locked out, with the computer it came from."></a></figure>
+        <div>
+          <h3>A lockout policy, tested on purpose</h3>
+          <p>Ten wrong passwords lock an account for 15 minutes. I locked one out on purpose and traced it in the Security log, the way you'd answer a "why am I locked out?" ticket.</p>
+          <p class="part"><a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md#7-lockout-policy">Part 7 in the guide</a></p>
+        </div>
+      </article>
+      <article class="row">
+        <figure class="shot"><a href="img/mover.png"><img src="img/mover.png" width="1800" height="765" loading="lazy" alt="Three checks of an employee moving from Sales to IT: after the move, after the group change with the department still Sales, and after the fix."></a></figure>
+        <div>
+          <h3>The identity lifecycle</h3>
+          <p>A new hire, a transfer from Sales to IT and two people leaving: one offboarded by hand, one with my own script.</p>
+          <p class="lifecycle" aria-label="Joiner, then mover, then leaver"><span>Joiner</span><span class="arrow" aria-hidden="true">→</span><span>Mover</span><span class="arrow" aria-hidden="true">→</span><span>Leaver</span></p>
+          <p class="part"><a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md#8-joiner-mover-and-leaver">Part 8 in the guide</a></p>
+        </div>
+      </article>
+      <article class="row">
+        <figure class="shot"><a href="img/signin.png"><img src="img/signin.png" width="1800" height="338" loading="lazy" alt="whoami on the Windows 11 VM showing homelab\mtorres."></a></figure>
+        <div>
+          <h3>An employee signs in from home</h3>
+          <p>The Windows 11 VM joins the domain over Tailscale, and Maya signs in with her company account and changes her temporary password.</p>
+          <p class="part"><a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md#10-join-the-domain-and-sign-in">Part 10 in the guide</a></p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="work">
+    <h2 id="work">Three habits to keep</h2>
+    <div class="habits">
+      <div class="habit">
+        <h3>Guess before you run</h3>
+        <p>Before each command, write down what you expect, then compare. The <a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/NOTES.md">notes</a> keep every guess I made, right or wrong.</p>
+      </div>
+      <div class="habit">
+        <h3>Check after every change</h3>
+        <p>Moving an employee to IT doesn't change her department: it still says Sales until you fix it. A check after each step catches it.</p>
+      </div>
+      <div class="habit">
+        <h3>Keep access and cost tight</h3>
+        <p>Remote Desktop only from your IP, a route to a single address and a $20 budget alert. The whole lab cost me $11.79.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="tools">
+    <h2 id="tools">Tools in Lab 1</h2>
+    <p class="tools">Windows Server 2025, Active Directory, Group Policy, DNS, PowerShell, Azure CLI, Azure networking, Windows event logs, Tailscale and VMware Fusion.</p>
+  </section>
+
+  <section aria-labelledby="series">
+    <h2 id="series">The labs</h2>
+    <ul class="series">
+      <li>
+        <h3><a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md">Lab 1: Active Directory in Azure</a></h3>
+        <p class="status">Done · Nov 2026</p>
+        <p>The lab on this page. <a href="https://github.com/fulldenied/iam-homelab/blob/main/lab1-active-directory/README.md">Read the guide</a></p>
+      </li>
+      <li>
+        <h3><a href="https://github.com/fulldenied/iam-homelab/tree/main/lab2-entra-id">Lab 2: Microsoft Entra ID</a></h3>
+        <p class="status">Planned · Dec 2026</p>
+        <p>Sync Lab 1's accounts to Entra ID, then MFA, Conditional Access, Intune, PIM, access reviews and SSO.</p>
+      </li>
+      <li>
+        <h3><a href="https://github.com/fulldenied/iam-homelab/tree/main/incident-response">Incident response</a></h3>
+        <p class="status">Planned · Dec 2026</p>
+        <p>Contain an endpoint with Microsoft Defender for Business and work through a compromised account.</p>
+      </li>
+      <li>
+        <h3><a href="https://github.com/fulldenied/iam-homelab/tree/main/AI-Security">AI security</a></h3>
+        <p class="status">Done · Nov 2026</p>
+        <p>Prompt injection against a local LLM, mapped to the OWASP Top 10 for LLM Applications. <a href="https://github.com/fulldenied/iam-homelab/tree/main/AI-Security">Read the lab</a></p>
+      </li>
+    </ul>
+    <p class="notes-line">Study notes: <a href="https://github.com/fulldenied/iam-homelab/tree/main/cheatsheets">cheat sheet</a>, <a href="https://github.com/fulldenied/iam-homelab/blob/main/learning-log.md">learning log</a>, <a href="https://github.com/fulldenied/iam-homelab/tree/main/tryhackme">TryHackMe</a> and <a href="https://github.com/fulldenied/iam-homelab/tree/main/microsoft-learn">Microsoft Learn</a>.</p>
+  </section>
+
+  <footer>
+    <span>Next: Lab 2 syncs these accounts to Microsoft Entra ID.</span>
+    <span><a href="https://github.com/fulldenied/iam-homelab">GitHub</a> &nbsp; <a href="es/" lang="es" hreflang="es">Español</a></span>
+  </footer>
+
+</div>
+</body>
+</html>
